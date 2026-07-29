@@ -25,6 +25,12 @@
  .leaflet-control-layers-toggle{width:44px;height:44px}
  .leaflet-touch .leaflet-bar a{width:40px;height:40px;line-height:40px;font-size:20px}
  .disc{position:absolute;left:8px;bottom:calc(4px + var(--sb));z-index:900;font-size:10px;color:#444;background:rgba(255,255,255,.75);padding:2px 7px;border-radius:6px;max-width:64%}
+ .leaflet-popup-content{margin:11px 13px;font-size:13.5px;line-height:1.45}
+ .ins .v{margin-top:8px;padding:8px 10px;border-radius:9px}
+ .ins .v.ok{background:#ebfbee;border:1px solid #40c057}
+ .ins .v.no{background:#fff0f0;border:1px solid #ff6b6b}
+ .ins .v span{font-size:12px;color:#495057}
+ .ins .disc2{margin-top:7px;font-size:10.5px;color:#868e96}
 </style></head><body>
 <div id="map"></div>
 <div id="status"><span class="big">📍 Söker GPS…</span><span class="acc">tillåt platsåtkomst</span></div>
@@ -53,6 +59,7 @@ L.control.layers({'Karta':osm,'Flygbild':flyg},
 function pipRing(x,y,r){let inp=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const xi=r[i][0],yi=r[i][1],xj=r[j][0],yj=r[j][1];if(((yi>y)!=(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))inp=!inp;}return inp;}
 function inGeom(x,y,g){const ps=g.type==='MultiPolygon'?g.coordinates:[g.coordinates];for(const poly of ps){if(pipRing(x,y,poly[0])){let hole=false;for(let k=1;k<poly.length;k++){if(pipRing(x,y,poly[k])){hole=true;break;}}if(!hole)return true;}}return false;}
 function inFC(x,y,fc){for(const f of fc.features){if(f.geometry&&inGeom(x,y,f.geometry))return true;}return false;}
+function hitF(x,y,fc){for(const f of fc.features){if(f.geometry&&inGeom(x,y,f.geometry))return f;}return null;}
 
 // ---- GPS ----
 let dot=null,acc=null,firstFix=true,follow=true;
@@ -86,4 +93,29 @@ function update(x,y,a){
   '<div class="acc">GPS ±'+Math.round(a)+' m · '+y.toFixed(6)+', '+x.toFixed(6)+'</div>';
 }
 map.locate({watch:true,enableHighAccuracy:true,maximumAge:2000,timeout:25000});
+
+// ---- Klicka för att inspektera en punkt ----
+map.on('click',e=>{
+ const x=e.latlng.lng, y=e.latlng.lat;
+ const inProp=inFC(x,y,D.fastighet);
+ const ss=inFC(x,y,D.strandskydd);
+ const nv=hitF(x,y,D.naturvardsomrade);
+ const sk=hitF(x,y,D.jordbruksskifte);
+ const r=[];
+ r.push(inProp?'📍 <b>Inom din fastighet</b>':'📍 <b>Utanför din fastighet</b>');
+ if(ss) r.push('⛔ Inom strandskydd');
+ if(nv) r.push('🌿 I '+((nv.properties&&nv.properties.namn)||'naturvårdsområde'));
+ if(sk) r.push('🌾 På jordbruksskifte '+((sk.properties&&sk.properties.beteckning)||'')+(sk.properties&&sk.properties.grodkod?' (grödkod '+sk.properties.grodkod+')':''));
+ let v='';
+ if(inProp){
+   const h=[]; if(ss)h.push('strandskydd'); if(nv)h.push('naturvårdsområde'); if(sk)h.push('jordbruksmark');
+   if(h.length===0) v='<div class="v ok">🟢 <b>Troligen byggbar</b><br><span>Inget av de kända skydden träffar punkten. Andra faktorer (fornlämningar, VA, väg, terräng, kustzon) prövas <i>inte</i> här.</span></div>';
+   else v='<div class="v no">🔴 <b>Troligen inte byggbar</b> här<br><span>Punkten ligger inom '+h.join(' + ')+' → kräver dispens/tillstånd som sällan beviljas för ett bostadshus. Ingen garanti åt något håll – be kommunen om besked.</span></div>';
+ } else {
+   v='<div class="v" style="background:#f1f3f5;border:1px solid #ced4da"><span>Ingen byggbedömning görs utanför din fastighet.</span></div>';
+ }
+ L.popup({maxWidth:250,autoPan:true}).setLatLng(e.latlng)
+  .setContent('<div class="ins">'+r.join('<br>')+v+'<div class="disc2">Vägledande · ej myndighetsbeslut · datat har osäkerhet</div></div>')
+  .openOn(map);
+});
 </script></body></html>
