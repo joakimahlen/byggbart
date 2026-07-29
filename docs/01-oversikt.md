@@ -31,11 +31,14 @@ lägger tid och pengar på arkitekt, förhandsbesked eller lantmäteriförrättn
 Det analytiska nyckellagret **"Möjlig byggbar mark"** beräknas som:
 
 ```
-fastighet − strandskydd − naturvårdsområde − jordbruksskifte
+fastighet (−4,5 m gräns-setback) − strandskydd − naturvårdsområde − jordbruksskifte
+  − buffert runt hus & fornlämningar − krav på vägtillgång (inom 150 m)
 ```
 
 uppdelat i två nivåer: **utan dispens** (utanför strandskydd) och **med dispens** (den del som
-ligger inom strandskyddet och alltså kräver dispens).
+ligger inom strandskyddet och alltså kräver dispens). Faktorer som **inte** prövas automatiskt
+(VA, terräng/berg, fullständiga fornlämningar, kustzon MB 4 kap) visas som noter/varningar –
+se [03 – Kartlager](03-kartlager.md).
 
 ## Hur det fungerar (teknik)
 Ren **statisk HTML** + [Leaflet](https://leafletjs.com) + `navigator.geolocation`. Inget ramverk,

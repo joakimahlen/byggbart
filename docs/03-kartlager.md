@@ -40,14 +40,24 @@ ofta **SWEREF99 TM (EPSG:3006)**; transformationen görs med Lantmäteriets Gaus
 - **Källa:** beräknas lokalt med [Shapely](https://shapely.readthedocs.io) ur lagren ovan + nedan.
 - **Metod:**
   ```
-  bas          = fastighet − naturvårdsområde − jordbruksskifte
-  byggbar      = bas − strandskydd        (utanför strandskydd → ingen dispens)
-  med dispens  = bas ∩ strandskydd        (inom strandskydd → kräver dispens)
+  setback      = fastighet krympt 4,5 m inåt   (byggnadsfritt mot gräns, PBL)
+  bas          = setback − naturvårdsområde − jordbruksskifte
+                         − (befintliga byggnader + 10 m)   (avstånd till hus)
+                         − (fornlämningar + 15 m)          (indikativt, OSM)
+                         ∩ (vägar + 150 m)                 (kräver rimlig vägtillgång)
+  byggbar      = bas − strandskydd     (utanför strandskydd → ingen dispens)
+  med dispens  = bas ∩ strandskydd     (inom strandskydd → kräver dispens)
   ```
-  Slivrar < 100 m² tas bort. Hålen (inholmningar, skiften) bevaras.
-- **Anledning:** visar direkt *var* det är möjligt att bygga, och var det kräver dispens.
-- **Förbehåll:** grovsållning – tar **inte** hänsyn till fornlämningar, VA, väg, terräng, MB 4 kap
-  m.m. "Byggbar" = *inte utesluten av dessa tre filter*, inte "får bebyggas".
+  Slivrar < 100 m² tas bort. Hål (inholmade tomter, skiften) bevaras.
+- **Parametrar** (justerbara i skriptet): setback 4,5 m · hus-buffert 10 m ·
+  fornlämnings-buffert 15 m · vägtillgång 150 m.
+- **Anledning:** visar var det är möjligt att bygga, och var det kräver dispens.
+- **Prövas INTE automatiskt** (manuell koll krävs): **VA/avlopp** (inget öppet dataskikt;
+  enskilt avlopp + hög skyddsnivå nära Gullmarn), **fullständiga fornlämningar** (RAÄ Fornsök;
+  OSM är ofullständig), **terräng/berg** (spränga? – använd flygbild/marktäcke), och
+  **MB 4 kap kustzon** (hela området är högexploaterad kust → hus endast som komplettering;
+  visas som global not i appens popup). "Byggbar" = *inte utesluten av de kända filtren*,
+  inte "får bebyggas".
 
 ### Naturvårdsområde
 - **Källa:** **OpenStreetMap**-relation `1025132` (*Gullmarns naturvårdsområde*) via Overpass, som
@@ -70,6 +80,26 @@ ofta **SWEREF99 TM (EPSG:3006)**; transformationen görs med Lantmäteriets Gaus
   (träda).
 - **Licens:** Jordbruksverkets öppna data.
 - **Förbehåll:** speglar ett visst ansökningsår; sökandens identitet är personuppgift och ingår inte.
+
+### Befintliga byggnader
+- **Källa:** OpenStreetMap (Overpass) – byggnader nära fastigheten.
+- **Anledning:** avstånd till hus (brand/praktik) och för att bedöma **komplettering till befintlig
+  bebyggelse** (MB 4:4). **Obs – vanlig missuppfattning:** närhet till befintliga hus är i
+  kustzonen oftast *positivt* (komplettering krävs), inte ett hinder. Det som exkluderas är en smal
+  buffert *runt själva byggnaden* + gräns-setbacken – **inte** ett stort "bort från bebyggelse".
+- **Licens:** ODbL.
+
+### Fornlämningar
+- **Källa:** **Riksantikvarieämbetet**, Kulturmiljöregistret som INSPIRE-GML (nationell fil).
+- **Endpoint:** `https://inspire-raa.metria.se/raafeed/files/gml/nationalMonumentsGML.zip`
+  (62 MB zip → ~1 GB GML). Läses strömmande (`lxml.iterparse`) och filtreras på bbox – 348 377
+  lämningar nationellt, **12** inom området.
+- **Format/CRS:** GML 3.2, `ps:ProtectedSite`, punkter i **EPSG:4258** (lat/lon). Attribut:
+  `localId` (t.ex. `L1968:4808-1`), klassificering och länk till objektet i **RAÄ Fornsök**.
+- **Anledning:** fornlämningar har **automatiskt skydd** (kulturmiljölagen 2 kap) – ingrepp kräver
+  Länsstyrelsens tillstånd → avslagsgrundande. Exkluderas med **50 m buffert**.
+- **Licens:** RAÄ öppna data.
+- **Förbehåll:** punktgeometri (registret har även ytor); lägesosäkerhet förekommer.
 
 ---
 
@@ -103,7 +133,27 @@ mot den inversa formeln. Klickfunktionen i analyskartan visar valfri punkt i **b
 
 ---
 
-## E. Ej använda / avvecklade källor (för referens)
+## E. Planerade källor (ej implementerade)
+
+Principen: **byggbar mark filtreras endast av data som kan ge avslag.** Data som beskriver hur
+*lätt eller svårt* det är att bygga ska ligga i ett **eget lager** och inte påverka byggbar mark.
+
+### Berg / terräng — *planerat, eget svårighetslager*
+- **Varför inte ett filter:** det finns inget förbud mot att bygga på berg – det är en
+  kostnadsfråga (sprängning) och en VA-fråga, inte en avslagsgrund. Berg ska därför **inte**
+  exkludera mark.
+- **Tänkt användning:** ett separat lager som graderar marken efter svårighet, t.ex.
+  *barmark → skog (röjning) → berg (sprängning)*, samt en rad i popupen om marktyp.
+- **Källor:**
+  - **SGU jordartskarta** (berg i dagen vs jord) – `https://resource.sgu.se/service/wms/130/jordarter-25-100-tusen` (verifierad nåbar).
+  - **Marktäcke NMD 2018** (Naturvårdsverket) som snabb proxy – "öppen mark utan vegetation" ≈ hällmark.
+- **Undantag som *kan* bli filter:** mycket **brant lutning** (ras-/skredrisk, PBL 2 kap) och
+  kommunens utpekade **höglänta bergspartier** – då krävs höjddata (DEM → lutning) respektive
+  planlager. Detta är avslagsgrundande och skulle i så fall hanteras separat.
+
+---
+
+## F. Ej använda / avvecklade källor (för referens)
 - **Terrängskuggning (Esri World Hillshade)** – testades men togs bort: för grov upplösning i
   området (tunnas ut vid hög inzoomning). Byggbarhet bedöms i stället med **Marktäcke (NMD)** +
   **flygbild**.
